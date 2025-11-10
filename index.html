@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <title>Anti-Spoiler Player (Bonito • HTML + CSS + JS)</title>
 
+    <!-- Ícone da aba -->
+    <link rel="icon" type="image/png" href="playback logo.png">
+
     <style>
         /* ====== RESET ====== */
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,7 +41,7 @@
             font-size: 24px;
             margin-bottom: 14px;
             font-weight: 700;
-            text-align: center;
+            text-align: left;
             color: #fff;
         }
 
@@ -162,8 +165,8 @@ function loadVideo(){
     const url = document.getElementById('videoUrl').value.trim();
     const id = extractVideoID(url);
     if(!id){ alert('ID inválido'); return; }
-    if(!player || !player.loadVideoById){ alert('Player não inicializado ainda. Aguarde.'); return; }
-    player.loadVideoById(id);
+    if(!player || !player.cueVideoById){ alert('Player não inicializado ainda. Aguarde.'); return; }
+    player.cueVideoById(id);
     document.getElementById('playerStatus').textContent = 'Carregado: ' + id;
 }
 
