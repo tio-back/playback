@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Anti-Spoiler Player (Bonito • HTML + CSS + JS)</title>
+
+    <style>
+        /* ====== RESET ====== */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        /* ====== BASE ====== */
+        body {
+            background: #0d0d0d;
+            color: #fff;
+            font-family: "Segoe UI", Arial, sans-serif;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 980px;
+            background: linear-gradient(180deg,#101010 0%, #0b0b0b 100%);
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            animation: fadeIn 0.35s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            font-size: 24px;
+            margin-bottom: 14px;
+            font-weight: 700;
+            text-align: center;
+            color: #fff;
+        }
+
+        .row { display: flex; gap: 12px; align-items: center; }
+        .col { display:flex; flex-direction:column; gap:8px; }
+
+        input, button, select {
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid #222;
+            background: #121212;
+            color: #fff;
+            font-size: 14px;
+        }
+
+        input:focus { outline: none; border-color: #ff4747; }
+        button { background: #ff3b3b; border: none; cursor:pointer; }
+        button.secondary { background:#222; border:1px solid #2b2b2b; }
+        button.small { padding: 8px 10px; font-size:13px; border-radius:6px }
+
+        .controls { margin-top:12px; display:flex; gap:12px; align-items:center; }
+
+        .section-title {
+            margin-top: 18px;
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+            display:flex; align-items:center; gap:10px;
+        }
+
+        .player-wrap {
+            margin-top: 14px;
+            background: #000;
+            padding: 10px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #player { width: 100%; height: 420px; }
+
+        /* INTERVAL LIST */
+        .intervals { margin-top: 12px; display:flex; flex-direction:column; gap:8px; max-height:220px; overflow:auto; }
+        .interval { background: linear-gradient(90deg,#0f0f0f,#0b0b0b); padding:10px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; border:1px solid #1b1b1b }
+
+        .meta { color:#cfcfcf; font-size:13px }
+
+        .status {
+            margin-left: auto; font-size:13px; color:#ddd; background:#111; padding:6px 10px; border-radius:8px; border:1px solid #222;
+        }
+
+        .footer-note { margin-top:14px; font-size:13px; color:#bbb }
+
+        @media (max-width:720px){
+            .row{flex-direction:column;align-items:stretch}
+            #player{height:260px}
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🎬 Anti-Spoiler Player</h1>
+
+    <div class="row">
+        <input id="videoUrl" placeholder="Cole o link do YouTube (ex: https://youtu.be/...)" aria-label="video url">
+        <button onclick="loadVideo()">Carregar Vídeo</button>
+        <div id="playerStatus" class="status">Nenhum vídeo</div>
+    </div>
+
+    <div class="section-title">Marcar Trecho (Anti-Spoiler)</div>
+    <div class="row">
+        <input id="start" placeholder="Início (mm:ss)" style="max-width:120px">
+        <input id="end" placeholder="Fim (mm:ss)" style="max-width:120px">
+        <button onclick="addInterval()" class="small">Adicionar</button>
+        <button onclick="clearIntervals()" class="small secondary">Limpar</button>
+        <div id="intervalCount" class="status">0 trechos</div>
+    </div>
+
+    <div class="section-title">Loop de Trechos (para estudos)</div>
+    <div class="row">
+        <input id="loopStart" placeholder="Início do Loop (mm:ss)" style="max-width:120px">
+        <input id="loopEnd" placeholder="Fim do Loop (mm:ss)" style="max-width:120px">
+        <button onclick="setLoop()" class="small">Ativar Loop</button>
+        <button onclick="clearLoop()" class="small secondary">Desativar Loop</button>
+        <div id="loopStatus" class="status">Loop: off</div>
+    </div>
+
+    <div class="section-title">Trechos Marcados</div>
+    <div id="intervals" class="intervals"></div>
+
+    <div class="player-wrap">
+        <div id="player"></div>
+    </div>
+
+    <div class="footer-note">Dica: use o loop para repetir pequenos trechos enquanto estuda. Os trechos de spoiler serão pulados automaticamente.</div>
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+let player;
+let intervals = [];
+let loopStart = null;
+let loopEnd = null;
+let checkerId = null;
+
+function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+        height: '420',
+        width: '100%',
+        videoId: '',
+        playerVars: { modestbranding: 1, rel: 0 },
+        events: { 'onReady': onPlayerReady }
+    });
+}
+
+function onPlayerReady() {
+    document.getElementById('playerStatus').textContent = 'Pronto';
+    startChecking();
+}
+
+function loadVideo(){
+    const url = document.getElementById('videoUrl').value.trim();
+    const id = extractVideoID(url);
+    if(!id){ alert('ID inválido'); return; }
+    if(!player || !player.loadVideoById){ alert('Player não inicializado ainda. Aguarde.'); return; }
+    player.loadVideoById(id);
+    document.getElementById('playerStatus').textContent = 'Carregado: ' + id;
+}
+
+function extractVideoID(url){
+    if(!url) return '';
+    // try various patterns
+    let m = url.match(/(?:v=|vi=)([a-zA-Z0-9_-]{11})/);
+    if(m) return m[1];
+    m = url.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+    if(m) return m[1];
+    m = url.match(/shorts\/([a-zA-Z0-9_-]{11})/);
+    if(m) return m[1];
+    // fallback: if user pasted only the id
+    m = url.match(/^([a-zA-Z0-9_-]{11})$/);
+    if(m) return m[1];
+    return '';
+}
+
+function timeToSec(t){
+    if(!t) return NaN;
+    const parts = t.split(':').map(p=>Number(p.trim()));
+    if(parts.length===1) return parts[0];
+    if(parts.length===2) return parts[0]*60 + parts[1];
+    if(parts.length===3) return parts[0]*3600 + parts[1]*60 + parts[2];
+    return NaN;
+}
+
+function formatTime(sec){
+    if(isNaN(sec)) return '--:--';
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec/3600);
+    const m = Math.floor((sec%3600)/60);
+    const s = sec%60;
+    if(h>0) return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function addInterval(){
+    const s = timeToSec(document.getElementById('start').value);
+    const e = timeToSec(document.getElementById('end').value);
+    if(isNaN(s) || isNaN(e) || e<=s){ alert('Intervalo inválido'); return; }
+    intervals.push({start: s, end: e});
+    intervals = mergeIntervals(intervals);
+    renderIntervals();
+}
+
+function mergeIntervals(arr){
+    if(!arr.length) return [];
+    const sorted = arr.slice().sort((a,b)=>a.start - b.start);
+    const out = [ {...sorted[0]} ];
+    for(let i=1;i<sorted.length;i++){
+        const cur = sorted[i];
+        const last = out[out.length-1];
+        if(cur.start <= last.end + 0.3) last.end = Math.max(last.end, cur.end);
+        else out.push({...cur});
+    }
+    return out;
+}
+
+function renderIntervals(){
+    const div = document.getElementById('intervals');
+    div.innerHTML = '';
+    intervals.forEach((seg, idx)=>{
+        const el = document.createElement('div');
+        el.className = 'interval';
+        el.innerHTML = `<div><div style="font-weight:600">${formatTime(seg.start)} → ${formatTime(seg.end)}</div><div class="meta">Duração: ${formatTime(seg.end-seg.start)}</div></div>`;
+        const actions = document.createElement('div');
+        actions.style.display='flex'; actions.style.gap='8px';
+        const goBtn = document.createElement('button'); goBtn.className='small'; goBtn.textContent='Ir'; goBtn.onclick = ()=>{ if(player) player.seekTo(seg.start); };
+        const delBtn = document.createElement('button'); delBtn.className='small secondary'; delBtn.textContent='Remover'; delBtn.onclick = ()=>{ intervals.splice(idx,1); renderIntervals(); };
+        actions.appendChild(goBtn); actions.appendChild(delBtn);
+        el.appendChild(actions);
+        div.appendChild(el);
+    });
+    document.getElementById('intervalCount').textContent = intervals.length + ' trechos';
+}
+
+function clearIntervals(){ intervals = []; renderIntervals(); }
+
+function setLoop(){
+    const ls = document.getElementById('loopStart').value;
+    const le = document.getElementById('loopEnd').value;
+    const s = timeToSec(ls); const e = timeToSec(le);
+    if(isNaN(s) || isNaN(e) || e<=s){ alert('Loop inválido'); return; }
+    loopStart = s; loopEnd = e;
+    document.getElementById('loopStatus').textContent = `Loop: ${formatTime(loopStart)} → ${formatTime(loopEnd)}`;
+}
+function clearLoop(){ loopStart = null; loopEnd = null; document.getElementById('loopStatus').textContent = 'Loop: off'; }
+
+function startChecking(){
+    if(checkerId) clearInterval(checkerId);
+    checkerId = setInterval(()=>{
+        if(!player || !player.getCurrentTime) return;
+        const t = player.getCurrentTime();
+
+        // 1) anti-spoiler has priority: if current is inside a marked spoiler, jump to its end
+        for(const seg of intervals){
+            if(t >= seg.start && t < seg.end - 0.05){
+                try { player.seekTo(seg.end + 0.05); } catch(e) {}
+                return; // exit early so loop logic doesn't immediately re-trigger
+            }
+        }
+
+        // 2) loop logic
+        if(loopStart !== null && loopEnd !== null){
+            // if we passed the loop end, go back to start
+            if(t >= loopEnd - 0.07){
+                try { player.seekTo(loopStart); } catch(e) {}
+            }
+        }
+
+    }, 220);
+}
+</script>
+</body>
+</html>
